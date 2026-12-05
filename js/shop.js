@@ -632,11 +632,6 @@ import {
           orderStatus: "pending",
           testMode: true,
           createdAt: serverTimestamp(),
-    const codPayment = form.querySelector("#pay-cod");
-    if (codPayment && !form.querySelector('input[name="payment"]:checked')) {
-      codPayment.checked = true;
-    }
-
         });
       });
 
@@ -650,6 +645,11 @@ import {
   function setupCheckoutForm() {
     const form = document.getElementById("checkout-form");
     if (!form) return;
+
+    const codPayment = form.querySelector("#pay-cod");
+    if (codPayment && !form.querySelector('input[name="payment"]:checked')) {
+      codPayment.checked = true;
+    }
 
     form.querySelectorAll("input").forEach((input) => {
       input.addEventListener("input", () => clearInputError(input));
