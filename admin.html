@@ -78,9 +78,12 @@
                 <div class="admin-panel-heading">
                     <div>
                         <h2>Sales analytics</h2>
-                        <p class="admin-note">Filter orders by their creation date. The end date is inclusive.</p>
+                        <p class="admin-note">Filter orders by their creation date. The end date is inclusive. Export PDF opens your browser print dialog; choose Save as PDF.</p>
                     </div>
-                    <button type="button" class="admin-button admin-button-secondary" id="admin-export-report" disabled>Export CSV</button>
+                    <div class="admin-report-actions">
+                        <button type="button" class="admin-button admin-button-secondary" id="admin-export-report" disabled>Export CSV</button>
+                        <button type="button" class="admin-button admin-button-secondary" id="admin-export-report-pdf" disabled>Export PDF</button>
+                    </div>
                 </div>
                 <form id="admin-report-form" class="admin-report-filters">
                     <label>From
@@ -98,6 +101,27 @@
                     <article><span>Pending amount</span><strong id="admin-report-pending-total">₱0.00</strong></article>
                 </div>
                 <p id="admin-report-cancelled-count" class="admin-note">Cancelled orders: 0</p>
+                <section class="admin-sales-trend" aria-labelledby="admin-sales-trend-title">
+                    <h3 id="admin-sales-trend-title">Daily sales trend</h3>
+                    <div id="admin-sales-chart" class="admin-sales-chart-container" aria-live="polite">
+                        <p class="admin-note">Apply filters to view the sales chart.</p>
+                    </div>
+                    <div class="admin-table-wrap">
+                        <table class="table admin-table admin-daily-sales-table">
+                            <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Orders</th>
+                                    <th>Order value (excl. cancelled)</th>
+                                    <th>Paid revenue</th>
+                                </tr>
+                            </thead>
+                            <tbody id="admin-daily-sales-body">
+                                <tr><td colspan="4">Apply filters to view daily sales.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
                 <div class="admin-table-wrap">
                     <table class="table admin-table admin-report-table">
                         <thead>

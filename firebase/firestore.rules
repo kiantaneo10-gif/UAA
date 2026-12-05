@@ -61,7 +61,10 @@ service cloud.firestore {
         && request.resource.data.customerName is string
         && request.resource.data.customerName.size() >= 2
         && request.resource.data.customerName.size() <= 60
-        && request.resource.data.customerEmail == request.auth.token.email
+        && request.resource.data.customerEmail is string
+        && request.resource.data.customerEmail.size() >= 3
+        && request.resource.data.customerEmail.size() <= 254
+        && request.resource.data.customerEmail.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$')
         && request.resource.data.items is list
         && request.resource.data.items.size() > 0
         && request.resource.data.items.size() <= 50

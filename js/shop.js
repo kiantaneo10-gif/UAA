@@ -621,7 +621,7 @@ import {
           orderNumber,
           userId: user.id,
           customerName: order.name.trim(),
-          customerEmail: user.email,
+          customerEmail: order.email.trim(),
           items: orderItems,
           subtotal: subtotalCents / 100,
           discount: discountCents / 100,
@@ -632,6 +632,11 @@ import {
           orderStatus: "pending",
           testMode: true,
           createdAt: serverTimestamp(),
+    const codPayment = form.querySelector("#pay-cod");
+    if (codPayment && !form.querySelector('input[name="payment"]:checked')) {
+      codPayment.checked = true;
+    }
+
         });
       });
 
@@ -655,8 +660,8 @@ import {
 
       const name = (document.getElementById("order-name") || {}).value?.trim() || "";
       const email = (document.getElementById("order-email") || {}).value?.trim() || "";
-      const selectedPayment = document.querySelector('input[name="payment"]:checked');
-      const method = selectedPayment ? selectedPayment.value : "";
+      const selectedPayment = form.querySelector('input[name="payment"]:checked');
+      const method = selectedPayment ? selectedPayment.value : "cod";
 
       clearFieldErrors(form);
       setCheckoutError("");

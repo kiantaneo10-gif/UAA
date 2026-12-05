@@ -18,6 +18,7 @@ const adminMessage = document.getElementById("admin-message");
 const productForm = document.getElementById("admin-product-form");
 const reportForm = document.getElementById("admin-report-form");
 const reportExportButton = document.getElementById("admin-export-report");
+const reportPdfButton = document.getElementById("admin-export-report-pdf");
 let loadedAdminId = null;
 let loadedReport = null;
 let loadedReportFilters = null;
@@ -306,6 +307,7 @@ function renderReports(report) {
   document.getElementById("admin-report-cancelled-count").textContent =
     `Cancelled orders: ${summary.cancelled_count}`;
 
+  renderDailySales(report.orders);
   const body = document.getElementById("admin-reports-body");
   if (!report.orders.length) {
     body.innerHTML = '<tr><td colspan="9">No orders match this date range.</td></tr>';
@@ -328,10 +330,136 @@ function renderReports(report) {
 }
 
 async function refreshReports() {
+function getDailySales(orders) {
+  const salesByDate = new Map();
+
+  orders.forEach((order) => {
+    const date = String(order.createdAt || "").slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) return;
+
+    let daily = salesByDate.get(date);
+    if (!daily) {
+      daily = { date, orderCount: 0, orderValue: 0, paidRevenue: 0 };
+      salesByDate.set(date, daily);
+    }
+
+    daily.orderCount += 1;
+    const total = Number(order.total);
+    const amount = Number.isFinite(total) && total > 0 ? total : 0;
+    if (order.orderStatus !== "cancelled") {
+      daily.orderValue += amount;
+      if (order.paymentStatus === "paid") daily.paidRevenue += amount;
+    }
+  });
+
+  return Array.from(salesByDate.values()).sort((left, right) => left.date.localeCompare(right.date));
+}
+
+function salesDateLabel(date, options) {
+  return new Date(`${date}T00:00:00`).toLocaleDateString("en-PH", options);
+}
+
+function renderSalesChart(dailySales) {
+  const width = 900;
+  const height = 330;
+  const left = 88;
+  const right = 20;
+  const top = 24;
+  const bottom = 258;
+  const timestamps = dailySales.map((day) => Date.parse(`${day.date}T00:00:00Z`));
+  const timeRange = timestamps[timestamps.length - 1] - timestamps[0];
+  let maxValue = 0;
+  dailySales.forEach((day) => {
+    maxValue = Math.max(maxValue, day.orderValue, day.paidRevenue);
+  });
+  const scaleMax = maxValue || 1;
+  const x = (index) => dailySales.length === 1
+    ? (left + width - right) / 2
+    : left + (timestamps[index] - timestamps[0]) * (width - left - right) / timeRange;
+  const y = (value) => bottom - value * (bottom - top) / scaleMax;
+  const series = [
+    { key: "orderValue", label: "Order value (excl. cancelled)", className: "admin-chart-order-value" },
+    { key: "paidRevenue", label: "Paid revenue", className: "admin-chart-paid-revenue" },
+  ];
+
+  const grid = Array.from({ length: 5 }, (_, index) => {
+    const value = scaleMax * (4 - index) / 4;
+    const position = top + index * (bottom - top) / 4;
+    return `
+      <line class="admin-chart-grid" x1="${left}" y1="${position}" x2="${width - right}" y2="${position}"></line>
+      <text class="admin-chart-axis-label" x="${left - 10}" y="${position + 4}" text-anchor="end">${escapeHtml(peso(value))}</text>
+    `;
+  }).join("");
+
+  const lines = series.map((item) => {
+    const path = dailySales.map((day, index) =>
+      `${index === 0 ? "M" : "L"} ${x(index).toFixed(2)} ${y(day[item.key]).toFixed(2)}`
+    ).join(" ");
+    const points = dailySales.map((day, index) => {
+      const label = salesDateLabel(day.date, { year: "numeric", month: "short", day: "numeric" });
+      return `<circle class="admin-chart-point ${item.className}" cx="${x(index).toFixed(2)}" cy="${y(day[item.key]).toFixed(2)}" r="4"><title>${escapeHtml(label)}: ${escapeHtml(peso(day[item.key]))}</title></circle>`;
+    }).join("");
+    return `<path class="admin-chart-line ${item.className}" d="${path}"></path>${points}`;
+  }).join("");
+
+  const labelIndexes = new Set([0, dailySales.length - 1]);
+  for (let index = 1; index < 4; index += 1) {
+    const targetTime = timestamps[0] + timeRange * index / 4;
+    let closestIndex = 0;
+    timestamps.forEach((timestamp, timestampIndex) => {
+      if (Math.abs(timestamp - targetTime) < Math.abs(timestamps[closestIndex] - targetTime)) {
+        closestIndex = timestampIndex;
+      }
+    });
+    labelIndexes.add(closestIndex);
+  }
+  const dateLabels = Array.from(labelIndexes).sort((a, b) => a - b).map((index) => {
+    const label = salesDateLabel(dailySales[index].date, { month: "short", day: "numeric" });
+    return `<text class="admin-chart-axis-label" x="${x(index)}" y="${bottom + 24}" text-anchor="middle">${escapeHtml(label)}</text>`;
+  }).join("");
+  const legend = series.map((item, index) => `
+    <line class="admin-chart-line ${item.className}" x1="${left + index * 250}" y1="310" x2="${left + 26 + index * 250}" y2="310"></line>
+    <text class="admin-chart-axis-label" x="${left + 34 + index * 250}" y="314">${escapeHtml(item.label)}</text>
+  `).join("");
+
+  return `
+    <svg class="admin-sales-chart" viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="admin-sales-chart-title admin-sales-chart-description">
+      <title id="admin-sales-chart-title">Daily order value and paid revenue</title>
+      <desc id="admin-sales-chart-description">Sales totals across ${dailySales.length} date${dailySales.length === 1 ? "" : "s"}. A data table follows the chart.</desc>
+      ${grid}
+      ${lines}
+      ${dateLabels}
+      ${legend}
+    </svg>
+  `;
+}
+
+function renderDailySales(orders) {
+  const chart = document.getElementById("admin-sales-chart");
+  const body = document.getElementById("admin-daily-sales-body");
+  const dailySales = getDailySales(orders);
+  if (!dailySales.length) {
+    chart.innerHTML = '<p class="admin-note">No sales data is available for this date range.</p>';
+    body.innerHTML = '<tr><td colspan="4">No orders match this date range.</td></tr>';
+    return;
+  }
+
+  chart.innerHTML = renderSalesChart(dailySales);
+  body.innerHTML = dailySales.map((day) => `
+    <tr>
+      <td>${escapeHtml(salesDateLabel(day.date, { year: "numeric", month: "short", day: "numeric" }))}</td>
+      <td>${day.orderCount}</td>
+      <td>${peso(day.orderValue)}</td>
+      <td>${peso(day.paidRevenue)}</td>
+    </tr>
+  `).join("");
+}
+
   const from = reportForm.elements.namedItem("from").value;
   const to = reportForm.elements.namedItem("to").value;
   reportExportButton.disabled = true;
   if (from && to && from > to) {
+  reportPdfButton.disabled = true;
     loadedReport = null;
     loadedReportFilters = null;
     setMessage("The start date must be on or before the end date.", true);
@@ -346,6 +474,7 @@ async function refreshReports() {
     loadedReportFilters = { from, to };
     reportExportButton.disabled = false;
     setMessage("Report is up to date.", false);
+    reportPdfButton.disabled = false;
   } catch (error) {
     loadedReport = null;
     loadedReportFilters = null;
@@ -403,6 +532,29 @@ function exportReport() {
 }
 
 function renderProducts(products) {
+function exportReportPdf() {
+  if (!loadedReport || !loadedReportFilters) return;
+
+  const previousTitle = document.title;
+  const from = loadedReportFilters.from || "all";
+  const to = loadedReportFilters.to || "all";
+  document.title = `uaa-sales-analytics-${from}-to-${to}`;
+  document.body.classList.add("admin-print-report");
+  const cleanup = () => {
+    document.body.classList.remove("admin-print-report");
+    document.title = previousTitle;
+    window.removeEventListener("afterprint", cleanup);
+  };
+  window.addEventListener("afterprint", cleanup, { once: true });
+
+  try {
+    window.print();
+  } catch (error) {
+    cleanup();
+    setMessage(error.message || "Could not open the print dialog.", true);
+  }
+}
+
   const body = document.getElementById("admin-products-body");
   if (!products.length) {
     body.innerHTML = '<tr><td colspan="5">No products found.</td></tr>';
@@ -614,9 +766,11 @@ reportExportButton.addEventListener("click", exportReport);
 document.getElementById("admin-add-product").addEventListener("click", () => {
   resetProductForm();
   productForm.hidden = false;
+  reportPdfButton.disabled = true;
   productForm.scrollIntoView({ behavior: "smooth", block: "start" });
 });
 
+reportPdfButton.addEventListener("click", exportReportPdf);
 document.getElementById("admin-cancel-product").addEventListener("click", resetProductForm);
 
 productForm.addEventListener("submit", async (event) => {

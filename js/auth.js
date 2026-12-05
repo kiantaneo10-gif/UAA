@@ -293,16 +293,6 @@ function bindAuthLinks() {
   });
 }
 
-function fillCheckout(user) {
-  const nameInput = document.getElementById("order-name");
-  const emailInput = document.getElementById("order-email");
-  if (nameInput && !nameInput.value) nameInput.value = user.name || "";
-  if (emailInput) {
-    emailInput.value = user.email || "";
-    emailInput.readOnly = true;
-  }
-}
-
 function gateCheckout(user) {
   const form = document.getElementById("checkout-form");
   if (!form) return;
@@ -314,7 +304,6 @@ function gateCheckout(user) {
     return;
   }
   form.hidden = false;
-  fillCheckout(user);
 }
 
 function preserveNextOnLinks() {
