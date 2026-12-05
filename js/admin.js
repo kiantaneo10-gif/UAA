@@ -24,8 +24,8 @@ let loadedReport = null;
 let loadedReportFilters = null;
 let dashboardUnsubscribers = [];
 let dashboardListenerVersion = 0;
-let dashboardHasLoaded = false;
 let dashboardData = { orders: null, products: null, users: null };
+let dashboardLoadErrors = { orders: null, products: null, users: null };
 
 function escapeHtml(value) {
   return String(value == null ? "" : value)
@@ -614,28 +614,49 @@ function stopDashboardListeners() {
   dashboardListenerVersion += 1;
   dashboardUnsubscribers.forEach((unsubscribe) => unsubscribe());
   dashboardUnsubscribers = [];
-  dashboardHasLoaded = false;
   dashboardData = { orders: null, products: null, users: null };
+  dashboardLoadErrors = { orders: null, products: null, users: null };
 }
 
 function renderDashboardData() {
   const { orders, products, users } = dashboardData;
-  if (!orders || !products || !users) return;
 
-  const summary = dashboardSummary(orders, products, users);
-  document.getElementById("admin-paid-revenue").textContent = peso(summary.paid_revenue);
-  document.getElementById("admin-pending-total").textContent = peso(summary.pending_total);
-  document.getElementById("admin-paid-orders").textContent = summary.paid_order_count;
-  document.getElementById("admin-order-count").textContent = summary.order_count;
-  document.getElementById("admin-customer-count").textContent = summary.customer_count;
-  document.getElementById("admin-product-count").textContent = summary.product_count;
-  document.getElementById("admin-available-product-count").textContent = summary.available_product_count;
-  renderOrders(orders);
-  renderProducts(products);
-  renderUsers(users);
+  if (orders) renderOrders(orders);
+  if (products) renderProducts(products);
+  if (users) renderUsers(users);
 
-  if (!dashboardHasLoaded) {
-    dashboardHasLoaded = true;
+  if (orders && products && users) {
+    const summary = dashboardSummary(orders, products, users);
+    document.getElementById("admin-paid-revenue").textContent = peso(summary.paid_revenue);
+    document.getElementById("admin-pending-total").textContent = peso(summary.pending_total);
+    document.getElementById("admin-paid-orders").textContent = summary.paid_order_count;
+    document.getElementById("admin-order-count").textContent = summary.order_count;
+    document.getElementById("admin-customer-count").textContent = summary.customer_count;
+    document.getElementById("admin-product-count").textContent = summary.product_count;
+    document.getElementById("admin-available-product-count").textContent = summary.available_product_count;
+  }
+
+  Object.entries(dashboardLoadErrors).forEach(([key, message]) => {
+    if (!message) return;
+    const tables = {
+      orders: ["admin-orders-body", 8],
+      products: ["admin-products-body", 5],
+      users: ["admin-users-body", 6],
+    };
+    const table = tables[key];
+    const body = document.getElementById(table[0]);
+    body.innerHTML = `<tr><td colspan="${table[1]}">Could not load ${key}: ${escapeHtml(message)}</td></tr>`;
+  });
+
+  const errors = Object.entries(dashboardLoadErrors)
+    .filter((entry) => entry[1])
+    .map((entry) => `${entry[0]}: ${entry[1]}`);
+  if (errors.length) {
+    setMessage(`Some dashboard data could not be loaded. Check Firebase access and reload: ${errors.join("; ")}`, true);
+    return;
+  }
+
+  if (orders && products && users) {
     setMessage("Dashboard connected to Firebase. Live updates are active.", false);
   }
 }
@@ -645,17 +666,17 @@ function startDashboardListeners() {
   const listenerVersion = dashboardListenerVersion;
   setMessage("Connecting dashboard to Firebase…", false);
 
-  const handleError = (error) => {
+  const handleError = (key, error) => {
     if (listenerVersion !== dashboardListenerVersion) return;
     console.error("Admin dashboard could not read live Firestore data:", error);
-    stopDashboardListeners();
-    loadedAdminId = null;
-    setMessage(error.message || "Could not connect the admin dashboard to Firestore.", true);
+    dashboardLoadErrors[key] = error.message || "Unknown Firestore error.";
+    renderDashboardData();
   };
 
   const handleSnapshot = (key, snapshot, mapDocument) => {
     if (listenerVersion !== dashboardListenerVersion) return;
     dashboardData[key] = snapshot.docs.map(mapDocument);
+    dashboardLoadErrors[key] = null;
     renderDashboardData();
   };
 
@@ -663,7 +684,7 @@ function startDashboardListeners() {
     dashboardUnsubscribers.push(onSnapshot(
       query(collection(db, "orders"), orderBy("createdAt", "desc")),
       (snapshot) => handleSnapshot("orders", snapshot, mapOrder),
-      handleError
+      (error) => handleError("orders", error)
     ));
     dashboardUnsubscribers.push(onSnapshot(
       collection(db, "products"),
@@ -675,9 +696,10 @@ function startDashboardListeners() {
             (Number(left.sortOrder) || 0) - (Number(right.sortOrder) || 0) ||
             left.id.localeCompare(right.id)
           );
+        dashboardLoadErrors.products = null;
         renderDashboardData();
       },
-      handleError
+      (error) => handleError("products", error)
     ));
     dashboardUnsubscribers.push(onSnapshot(
       collection(db, "users"),
@@ -690,12 +712,18 @@ function startDashboardListeners() {
             createdAt: timestampToString(user.data().createdAt),
           }))
           .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+        dashboardLoadErrors.users = null;
         renderDashboardData();
       },
-      handleError
+      (error) => handleError("users", error)
     ));
   } catch (error) {
-    handleError(error);
+    console.error("Admin dashboard could not start a Firestore listener:", error);
+    const message = error.message || "Could not connect to Firestore.";
+    Object.keys(dashboardData).forEach((key) => {
+      if (!dashboardData[key]) dashboardLoadErrors[key] = message;
+    });
+    renderDashboardData();
   }
 }
 
