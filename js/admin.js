@@ -306,8 +306,8 @@ function renderReports(report) {
   document.getElementById("admin-report-pending-total").textContent = peso(summary.pending_total);
   document.getElementById("admin-report-cancelled-count").textContent =
     `Cancelled orders: ${summary.cancelled_count}`;
-
   renderDailySales(report.orders);
+
   const body = document.getElementById("admin-reports-body");
   if (!report.orders.length) {
     body.innerHTML = '<tr><td colspan="9">No orders match this date range.</td></tr>';
@@ -329,7 +329,6 @@ function renderReports(report) {
   `).join("");
 }
 
-async function refreshReports() {
 function getDailySales(orders) {
   const salesByDate = new Map();
 
@@ -455,11 +454,12 @@ function renderDailySales(orders) {
   `).join("");
 }
 
+async function refreshReports() {
   const from = reportForm.elements.namedItem("from").value;
   const to = reportForm.elements.namedItem("to").value;
   reportExportButton.disabled = true;
-  if (from && to && from > to) {
   reportPdfButton.disabled = true;
+  if (from && to && from > to) {
     loadedReport = null;
     loadedReportFilters = null;
     setMessage("The start date must be on or before the end date.", true);
@@ -473,8 +473,8 @@ function renderDailySales(orders) {
     loadedReport = report;
     loadedReportFilters = { from, to };
     reportExportButton.disabled = false;
-    setMessage("Report is up to date.", false);
     reportPdfButton.disabled = false;
+    setMessage("Report is up to date.", false);
   } catch (error) {
     loadedReport = null;
     loadedReportFilters = null;
@@ -531,7 +531,6 @@ function exportReport() {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function renderProducts(products) {
 function exportReportPdf() {
   if (!loadedReport || !loadedReportFilters) return;
 
@@ -555,6 +554,7 @@ function exportReportPdf() {
   }
 }
 
+function renderProducts(products) {
   const body = document.getElementById("admin-products-body");
   if (!products.length) {
     body.innerHTML = '<tr><td colspan="5">No products found.</td></tr>';
@@ -759,18 +759,18 @@ reportForm.addEventListener("submit", (event) => {
 
 reportForm.addEventListener("input", () => {
   reportExportButton.disabled = true;
+  reportPdfButton.disabled = true;
 });
 
 reportExportButton.addEventListener("click", exportReport);
+reportPdfButton.addEventListener("click", exportReportPdf);
 
 document.getElementById("admin-add-product").addEventListener("click", () => {
   resetProductForm();
   productForm.hidden = false;
-  reportPdfButton.disabled = true;
   productForm.scrollIntoView({ behavior: "smooth", block: "start" });
 });
 
-reportPdfButton.addEventListener("click", exportReportPdf);
 document.getElementById("admin-cancel-product").addEventListener("click", resetProductForm);
 
 productForm.addEventListener("submit", async (event) => {
